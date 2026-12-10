@@ -6,6 +6,10 @@
 - `events/0`, `fetch/1` and `by_app/1` are one `:persistent_term` read; `refresh/0` scans again; `scan/1` reads another build's `lib` folder. The scan runs in its own process under the installer's supervisor at boot, after an extension is installed or uninstalled, and when the names a plugin gives on the new `"mishka_installer:event:discovery"` event change. That event is how a project adds names built at run time. `[:mishka_installer, :event, :discovery, :start | :stop]` report each scan with its module counts and duration
 - On a CMS build with 14 apps that depend on the installer (2,874 modules), a scan disassembles 177 modules and finds 320 events: 0.9 s cold in a running node and 56 ms again when nothing changed, since a loaded module's `md5` costs no file read; 1.0 s cold and 0.65 s again with `scan(lib_dir:)` on the build folder, which reads every file for its `md5`
 
+### Changed:
+
+- The lock is on the newest Hex releases: `yaml_elixir` 2.13.0 (a dev and test dependency, which closes EEF-CVE-2026-140436), `plug` 1.20.5 and `spark` 2.7.12
+
 # Changelog for MishkaInstaller 0.1.18
 
 ### Security:
