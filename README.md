@@ -97,6 +97,21 @@ RegisterEmailSender.enable()  # :restarted — releases what it was holding
 
 [![Run in Livebook](https://livebook.dev/badge/v1/pink.svg)](https://livebook.dev/run?url=https%3A%2F%2Fgithub.com%2Fmishka-group%2Fmishka_installer%2Fblob%2Fmaster%2Fguidance%2Fevent%2Fhook.livemd)
 
+### Which events exist
+
+`MishkaInstaller.Event.Discovery` lists the events your apps fire, read from the compiled `.beam` files, with no change to the code that fires them. It works on a release build too:
+
+```elixir
+alias MishkaInstaller.Event.Discovery
+
+Discovery.events()                   # every event found, with its apps, modules and the call that fires it
+Discovery.fetch("after_success_login") # {:ok, entry} or :error
+Discovery.by_app(:my_app)
+Discovery.refresh()                  # scan again now
+```
+
+It follows literal names, your own wrappers of `Hook.call` (across modules and apps), and zero-arity functions that answer a name. A name built at run time (`"#{app}:after_#{action}"`) is not in the bytecode: add it with a plugin on the `"mishka_installer:event:discovery"` event. Reads are one `:persistent_term` lookup; see the module docs for what it finds and what it cannot.
+
 ---
 
 ## 📦 Installer
