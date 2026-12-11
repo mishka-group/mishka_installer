@@ -252,6 +252,36 @@ defmodule MishkaInstaller.Event.DiscoveryTest do
     assert unmodelled == []
   end
 
+  test "a nested closure belongs to the top function, and a compiler-made function reached from two belongs to both" do
+    p = prefix()
+
+    entries =
+      scan(
+        beams(:shop, """
+        defmodule #{p}.Nested do
+          def run(xs) do
+            Enum.each(xs, fn x ->
+              Enum.each(x, fn y -> MishkaInstaller.Event.Hook.call("shop:nested", y) end)
+            end)
+          end
+
+          def a(x), do: unquote(:"-shared/1-fun-0-")(x)
+          def b(x), do: unquote(:"-shared/1-fun-0-")(x)
+
+          defp unquote(:"-shared/1-fun-0-")(x),
+            do: MishkaInstaller.Event.Hook.call("shop:shared", x)
+        end
+        """)
+      )
+
+    nested = Module.concat(p, "Nested")
+
+    assert %{functions: [{^nested, :run, 1}], via: [@hook]} = entry(entries, "shop:nested")
+
+    assert %{functions: [{^nested, :a, 1}, {^nested, :b, 1}], via: [@hook]} =
+             entry(entries, "shop:shared")
+  end
+
   test "an event fired from the else of a with belongs to its function, and shows the wrapper as via" do
     p = prefix()
 

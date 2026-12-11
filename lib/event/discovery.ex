@@ -382,7 +382,7 @@ defmodule MishkaInstaller.Event.Discovery do
 
   # A fire site shows the function it calls, unless that is a closure or another function the
   # compiler made, which shows what it calls in turn.
-  defp shown(:call, callee, via), do: if(owner(callee) == callee, do: callee, else: via)
+  defp shown(:call, callee, via), do: if(Bytecode.made?(callee), do: via, else: callee)
   defp shown(:fun, _lambda, via), do: via
 
   # The modules of zero-arity functions whose answer reaches an event position, when they are not
@@ -418,17 +418,19 @@ defmodule MishkaInstaller.Event.Discovery do
 
   defp fired(modules, picked, helpers) do
     functions = functions(modules, picked)
+    referrers = referrers(functions)
 
     for {{module, _, _} = mfa, %{sites: sites}} <- functions,
         {kind, callee, args} <- sites,
         {position, via} <- Map.get(helpers, callee, %{}),
         token <- Map.get(args, position, []),
-        event <- names(token, functions, %{}) do
+        event <- names(token, functions, %{}),
+        function <- owners(mfa, referrers) do
       %{
         event: event,
         app: modules[module].app,
         module: module,
-        function: owner(mfa),
+        function: function,
         via: shown(kind, callee, via)
       }
     end
@@ -450,15 +452,34 @@ defmodule MishkaInstaller.Event.Discovery do
 
   defp names(_token, _functions, _seen), do: []
 
-  # A function the compiler makes from another one's body carries that function's name: a closure,
-  # nested or not, is `-run/1-fun-0-`, and so is the `else` of a `with`, which the compiler calls
-  # directly instead of creating a closure. Each belongs to `run/1`.
-  defp owner({module, name, _arity} = mfa) do
-    with "-" <> rest <- Atom.to_string(name),
-         [_, parent, arity] <- Regex.run(~r/^(?:inlined-)?(.+?)\/(\d+)-/, rest) do
-      {module, String.to_existing_atom(parent), String.to_integer(arity)}
-    else
-      _ -> mfa
+  # The functions of a module that create each compiler-made function as a closure or call it, as
+  # the `else` of a `with` is called.
+  defp referrers(functions) do
+    for {mfa, %{refs: refs}} <- functions, made <- refs, reduce: %{} do
+      acc -> Map.update(acc, made, [mfa], &[mfa | &1])
+    end
+  end
+
+  # The functions a fire site belongs to: its own function, or for a compiler-made one, the nearest
+  # real functions up the chain of referrers (a nested closure belongs to the top one). One that no
+  # real function reaches stays as it is.
+  defp owners(mfa, referrers) do
+    case reach(mfa, referrers, %{}) do
+      [] -> [mfa]
+      found -> Enum.uniq(found)
+    end
+  end
+
+  defp reach(mfa, referrers, seen) do
+    case referrers do
+      %{^mfa => parents} when not is_map_key(seen, mfa) ->
+        Enum.flat_map(parents, &reach(&1, referrers, Map.put(seen, mfa, true)))
+
+      %{^mfa => _parents} ->
+        []
+
+      _ ->
+        if Bytecode.made?(mfa), do: [], else: [mfa]
     end
   end
 

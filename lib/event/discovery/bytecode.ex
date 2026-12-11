@@ -13,15 +13,20 @@ defmodule MishkaInstaller.Event.Discovery.Bytecode do
   #
   # Every instruction that writes a register replaces or drops what was in it, so a value never
   # outlives the register that held it.
+  #
+  # Each function also lists `refs`, the compiler-made functions of its module it creates as a
+  # closure (`make_fun2`, `make_fun3`) or calls locally (the `else` of a `with` is one), so a fire
+  # site inside one can be traced back to the function it is written in.
 
   @type token :: {:literal, binary()} | {:param, non_neg_integer()} | {:result, mfa()}
   @type args :: %{non_neg_integer() => MapSet.t(token())}
   @type site :: {:call | :fun, mfa(), args()}
-  @type function_summary :: %{sites: [site()], returns: MapSet.t(token())}
+  @type function_summary :: %{sites: [site()], returns: MapSet.t(token()), refs: [mfa()]}
   @type summary :: %{mfa() => function_summary()}
 
   @calls [:call, :call_only, :call_last, :call_ext, :call_ext_only, :call_ext_last]
   @tail_calls [:call_only, :call_last, :call_ext_only, :call_ext_last]
+  @local_calls [:call, :call_only, :call_last]
   @dynamic_calls [:call_fun, :call_fun2, :apply, :bs_init_writable]
   @frames [:allocate, :allocate_zero, :allocate_heap, :allocate_heap_zero, :deallocate]
   @no_write [
@@ -95,7 +100,7 @@ defmodule MishkaInstaller.Event.Discovery.Bytecode do
         summary =
           for {:function, name, arity, entry, code} <- functions,
               function = walk_function(code, arity, entry),
-              function.sites != [] or MapSet.size(function.returns) > 0,
+              function.sites != [] or MapSet.size(function.returns) > 0 or function.refs != [],
               into: %{},
               do: {{module, name, arity}, function}
 
@@ -110,19 +115,45 @@ defmodule MishkaInstaller.Event.Discovery.Bytecode do
   @spec modeled?(term()) :: boolean()
   def modeled?(instruction), do: writes(instruction) != :unknown
 
+  @doc false
+  @spec made?(mfa()) :: boolean()
+  def made?({_module, name, _arity}), do: made_name?(Atom.to_string(name))
+
+  # The compiler names what it makes from a function's body with a leading dash, such as
+  # `-run/1-fun-0-`, a name no `def` can take without `unquote`.
+  defp made_name?("-" <> _rest), do: true
+  defp made_name?(_name), do: false
+
   ####################################################################################
   ######################## (▰˘◡˘▰) Control flow (▰˘◡˘▰) ########################
   ####################################################################################
   defp walk_function(code, arity, entry) do
-    code = List.to_tuple(code)
-    labels = label_positions(code)
+    indexed = List.to_tuple(code)
+    labels = label_positions(indexed)
     params = Map.new(0..(arity - 1)//1, &{{:x, &1}, MapSet.new([{:param, &1}])})
     acc = %{sites: %{}, returns: MapSet.new()}
-    acc = flow(code, labels, [entry], %{entry => params}, acc)
+    acc = flow(indexed, labels, [entry], %{entry => params}, acc)
 
     returns = if arity == 0, do: acc.returns, else: MapSet.new()
-    %{sites: Map.values(acc.sites), returns: returns}
+    %{sites: Map.values(acc.sites), returns: returns, refs: refs(code)}
   end
+
+  defp refs(code) do
+    for instruction <- code,
+        callee <- referenced(instruction),
+        made?(callee),
+        uniq: true,
+        do: callee
+  end
+
+  defp referenced({op, _arity, {_, _, _} = callee}) when op in @local_calls, do: [callee]
+
+  defp referenced({op, _arity, {_, _, _} = callee, _dealloc}) when op in @local_calls,
+    do: [callee]
+
+  defp referenced({:make_fun3, lambda, _index, _uniq, _dst, _env}), do: [lambda]
+  defp referenced({:make_fun2, lambda, _index, _uniq, _free}), do: [lambda]
+  defp referenced(_instruction), do: []
 
   defp label_positions(code) do
     for index <- 0..(tuple_size(code) - 1)//1,
