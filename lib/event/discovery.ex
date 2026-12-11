@@ -23,8 +23,9 @@ defmodule MishkaInstaller.Event.Discovery do
   ```
 
   Each entry names the event, the apps and modules that fire it, the functions it is fired from
-  (a closure counts as the function that creates it), and `via`, the functions the fire sites call:
-  `MishkaInstaller.Event.Hook.call/2` for a direct call, or the project's own wrapper.
+  (a closure, or the `else` of a `with`, counts as the function it is written in), and `via`, the
+  functions the fire sites call: `MishkaInstaller.Event.Hook.call/2` for a direct call, or the
+  project's own wrapper.
 
   ## What it finds
 
@@ -379,7 +380,9 @@ defmodule MishkaInstaller.Event.Discovery do
     if next == helpers, do: helpers, else: grow(functions, next)
   end
 
-  defp shown(:call, callee, _via), do: callee
+  # A fire site shows the function it calls, unless that is a closure or another function the
+  # compiler made, which shows what it calls in turn.
+  defp shown(:call, callee, via), do: if(owner(callee) == callee, do: callee, else: via)
   defp shown(:fun, _lambda, via), do: via
 
   # The modules of zero-arity functions whose answer reaches an event position, when they are not
@@ -415,7 +418,6 @@ defmodule MishkaInstaller.Event.Discovery do
 
   defp fired(modules, picked, helpers) do
     functions = functions(modules, picked)
-    owners = owners(functions)
 
     for {{module, _, _} = mfa, %{sites: sites}} <- functions,
         {kind, callee, args} <- sites,
@@ -426,7 +428,7 @@ defmodule MishkaInstaller.Event.Discovery do
         event: event,
         app: modules[module].app,
         module: module,
-        function: owner(mfa, owners, %{}),
+        function: owner(mfa),
         via: shown(kind, callee, via)
       }
     end
@@ -448,23 +450,15 @@ defmodule MishkaInstaller.Event.Discovery do
 
   defp names(_token, _functions, _seen), do: []
 
-  # A closure belongs to the function whose `make_fun` instruction creates it.
-  defp owners(functions) do
-    for {mfa, %{sites: sites}} <- functions,
-        {:fun, lambda, _args} <- sites,
-        into: %{},
-        do: {lambda, mfa}
-  end
-
-  defp owner(mfa, owners, seen) do
-    case owners do
-      %{^mfa => parent} ->
-        if Map.has_key?(seen, parent),
-          do: mfa,
-          else: owner(parent, owners, Map.put(seen, mfa, true))
-
-      _ ->
-        mfa
+  # A function the compiler makes from another one's body carries that function's name: a closure,
+  # nested or not, is `-run/1-fun-0-`, and so is the `else` of a `with`, which the compiler calls
+  # directly instead of creating a closure. Each belongs to `run/1`.
+  defp owner({module, name, _arity} = mfa) do
+    with "-" <> rest <- Atom.to_string(name),
+         [_, parent, arity] <- Regex.run(~r/^(?:inlined-)?(.+?)\/(\d+)-/, rest) do
+      {module, String.to_existing_atom(parent), String.to_integer(arity)}
+    else
+      _ -> mfa
     end
   end
 

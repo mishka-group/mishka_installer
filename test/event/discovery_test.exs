@@ -252,6 +252,49 @@ defmodule MishkaInstaller.Event.DiscoveryTest do
     assert unmodelled == []
   end
 
+  test "an event fired from the else of a with belongs to its function, and shows the wrapper as via" do
+    p = prefix()
+
+    entries =
+      scan(
+        beams(:shop, """
+        defmodule #{p}.Names do
+          def later, do: "shop:with:later"
+        end
+
+        defmodule #{p}.Relay do
+          def notify(event, payload), do: MishkaInstaller.Event.Hook.call(event, payload)
+        end
+
+        defmodule #{p}.Flow do
+          def literal(x) do
+            with {:ok, y} <- Map.fetch(x, :k) do
+              #{p}.Relay.notify("shop:with:ok", y)
+            else
+              _ -> #{p}.Relay.notify("shop:with:else", x)
+            end
+          end
+
+          def bound(x) do
+            event = #{p}.Names.later()
+
+            with {:ok, y} <- Map.fetch(x, :k) do
+              y
+            else
+              _ -> #{p}.Relay.notify(event, x)
+            end
+          end
+        end
+        """)
+      )
+
+    flow = Module.concat(p, "Flow")
+    via = [{Module.concat(p, "Relay"), :notify, 2}]
+
+    assert %{functions: [{^flow, :literal, 1}], via: ^via} = entry(entries, "shop:with:else")
+    assert %{functions: [{^flow, :bound, 1}], via: ^via} = entry(entries, "shop:with:later")
+  end
+
   test "generated names and wrapper chains are all found" do
     for _case <- 1..20 do
       {beams, expected} = generated_case()
