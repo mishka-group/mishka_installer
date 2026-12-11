@@ -23,7 +23,8 @@ defmodule MishkaInstaller.Application do
       [
         MishkaInstaller.Installer.CompileHandler,
         MishkaInstaller.Event.EventHandler,
-        MishkaInstaller.MnesiaRepo
+        MishkaInstaller.MnesiaRepo,
+        MishkaInstaller.Event.Discovery
       ]
     end
   end
