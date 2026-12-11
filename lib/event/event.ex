@@ -146,6 +146,9 @@ defmodule MishkaInstaller.Event.Event do
   register(TestApp.User.Auth, "after_login", %{priority: 2})
   ```
 
+  `ephemeral: true` in `initial` marks a plugin whose module only lives in the node's memory (a
+  module defined at run time), so a later boot without it drops it quietly (`ephemeral?/1`).
+
   > This function is only responsible for registering the plugin; it does not carry
   > out any activities related to execution. Please refer to function `start/2` in order to execute
 
@@ -164,6 +167,7 @@ defmodule MishkaInstaller.Event.Event do
   @spec register(module(), String.t(), map()) :: error_return | okey_return
   def register(name, event, initial) do
     with {:ok, _module} <- ensure_loaded(name),
+         initial <- ephemeral_extra(initial),
          merged <- Map.merge(initial, %{name: name, extension: name.config(:app), event: event}),
          {:ok, struct} <- builder(merged),
          :ok <- no_dependency_cycle(struct.name, struct.depends) do
@@ -173,6 +177,38 @@ defmodule MishkaInstaller.Event.Event do
       end
     end
   end
+
+  @ephemeral %{ephemeral: true}
+
+  # `ephemeral: true` is kept as one entry of `extra`, so the stored record keeps its shape.
+  defp ephemeral_extra(initial) do
+    case Map.pop(initial, :ephemeral, false) do
+      {true, rest} ->
+        Map.update(rest, :extra, [@ephemeral], &[@ephemeral | List.delete(&1, @ephemeral)])
+
+      {_kept, rest} ->
+        rest
+    end
+  end
+
+  @doc """
+  Whether `plugin` was registered with `ephemeral: true` (`register/3`): a plugin whose module
+  lives only in the memory of the node that made it, such as one defined at run time. It is never
+  kept past its node: when a node boots without its module, `unregister_gone/1` drops it as for
+  any gone plugin, but `MishkaInstaller.Event.EventHandler` says so in a debug line, not a
+  warning, since nothing is wrong. A node that still holds the module may register it again.
+
+  ## Example:
+
+  ```elixir
+  register(MyApp.Tap, "after_login", %{ephemeral: true})
+  ephemeral?(get(:name, MyApp.Tap))
+  #=> true
+  ```
+  """
+  @spec ephemeral?(map()) :: boolean()
+  def ephemeral?(%{extra: extra}) when is_list(extra), do: @ephemeral in extra
+  def ephemeral?(_plugin), do: false
 
   defp insert_registration(struct) do
     deps_list = allowed_events(struct.depends)

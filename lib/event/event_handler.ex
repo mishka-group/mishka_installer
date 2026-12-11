@@ -18,7 +18,8 @@ defmodule MishkaInstaller.Event.EventHandler do
     Mnesia store is ready. Metadata: `:node`.
   - `[:mishka_installer, :event, :unregistered_gone]` — emitted on boot for each plugin unregistered
     because its extension no longer has its module (`MishkaInstaller.Event.Event.unregister_gone/1`).
-    Metadata: `:plugin`, `:event`, `:extension`.
+    Metadata: `:plugin`, `:event`, `:extension`, `:ephemeral` (a plugin registered with
+    `ephemeral: true`, dropped with a debug line instead of a warning).
   """
   use GenServer
   require Logger
@@ -209,17 +210,30 @@ defmodule MishkaInstaller.Event.EventHandler do
   ####################################################################################
   ########################## (▰˘◡˘▰) Helper (▰˘◡˘▰) ############################
   ####################################################################################
+  defp gone_log(plugin, true) do
+    Logger.debug(
+      "[mishka_installer.event] dropped the ephemeral plugin #{inspect(plugin.name)} of " <>
+        "#{inspect(plugin.event)}: its node is gone"
+    )
+  end
+
+  defp gone_log(plugin, false) do
+    Logger.warning(
+      "[mishka_installer.event] unregistered #{inspect(plugin.name)} from #{inspect(plugin.event)}: " <>
+        "#{inspect(plugin.extension)} no longer has this module"
+    )
+  end
+
   defp synchronized_start(state) do
     for plugin <- Event.unregister_gone() do
-      Logger.warning(
-        "[mishka_installer.event] unregistered #{inspect(plugin.name)} from #{inspect(plugin.event)}: " <>
-          "#{inspect(plugin.extension)} no longer has this module"
-      )
+      ephemeral? = Event.ephemeral?(plugin)
+      gone_log(plugin, ephemeral?)
 
       telemetry(:unregistered_gone, %{
         plugin: plugin.name,
         event: plugin.event,
-        extension: plugin.extension
+        extension: plugin.extension,
+        ephemeral: ephemeral?
       })
     end
 

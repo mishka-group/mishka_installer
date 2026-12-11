@@ -128,6 +128,52 @@ defmodule MishkaInstallerTest.Event.GonePluginTest do
     end
   end
 
+  describe "an ephemeral plugin" do
+    test "is registered with its mark in extra, which a second register keeps once" do
+      {:ok, plugin} = Event.register(Kept, @event, %{ephemeral: true, extra: [%{note: "a"}]})
+      assert Event.ephemeral?(plugin)
+      assert plugin.extra == [%{ephemeral: true}, %{note: "a"}]
+
+      {:ok, again} = Event.register(Kept, @event, %{ephemeral: true, extra: plugin.extra})
+      assert again.extra == [%{ephemeral: true}, %{note: "a"}]
+
+      {:ok, kept} = Event.register(Dependent, @dependent_event, %{})
+      refute Event.ephemeral?(kept)
+    end
+
+    test "whose node is gone is dropped on boot with a debug line, not a warning" do
+      {:ok, _} =
+        Event.write(%{
+          name: @removed,
+          event: @event,
+          extension: :mishka_installer,
+          status: :started,
+          extra: [%{ephemeral: true}]
+        })
+
+      test_pid = self()
+      handler = {__MODULE__, make_ref()}
+
+      :telemetry.attach(
+        handler,
+        [:mishka_installer, :event, :unregistered_gone],
+        fn _event, _measurements, metadata, _ -> send(test_pid, {:gone, metadata}) end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach(handler) end)
+
+      log =
+        capture_log([level: :warning], fn ->
+          send(Process.whereis(EventHandler), %{status: :compile_synchronized, channel: "mnesia"})
+          assert_receive {:gone, %{plugin: @removed, ephemeral: true}}
+        end)
+
+      refute log =~ "no longer has this module"
+      assert is_nil(Event.get(:name, @removed))
+    end
+  end
+
   describe "on boot" do
     test "a gone plugin is unregistered before the events start, with a warning and telemetry" do
       left_behind()
@@ -148,7 +194,12 @@ defmodule MishkaInstallerTest.Event.GonePluginTest do
           send(Process.whereis(EventHandler), %{status: :compile_synchronized, channel: "mnesia"})
 
           assert_receive {:unregistered_gone,
-                          %{plugin: @removed, event: @event, extension: :mishka_installer}}
+                          %{
+                            plugin: @removed,
+                            event: @event,
+                            extension: :mishka_installer,
+                            ephemeral: false
+                          }}
 
           assert_receive {:compile, %{event: @event, result: :ok}}
         end)
