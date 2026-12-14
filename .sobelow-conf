@@ -7,6 +7,8 @@
 # place that makes the event module atom (see above).
 # DOS.Consult: Discovery.scan(lib_dir:) reads the `.app` files of a build folder the operator names;
 # the atoms it makes are that build's app and module names.
+# DOS.Tar: LibraryHandler.extract/3 reads the archive's table first and refuses it past max_bytes or max_entries,
+# so the :erl_tar.extract/2 call only sees an archive that is inside the limits (the archive limits section of its docs).
 # RCE.Compile: ModuleStateCompiler.compile_event/3 compiles a fixed module template, the escaped
 # plugin list and the event module name; no outside source or file is compiled.
 [
@@ -17,6 +19,7 @@
     "DOS.BinToAtom",
     "DOS.Consult",
     "DOS.ModuleConcat",
+    "DOS.Tar",
     "RCE.Compile",
     "Traversal.FileModule"
   ],
