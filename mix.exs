@@ -1,7 +1,7 @@
 defmodule MishkaInstaller.MixProject do
   use Mix.Project
 
-  @version "0.1.18"
+  @version "0.1.19"
   @source_url "https://github.com/mishka-group/mishka_installer"
 
   def project do
@@ -46,7 +46,7 @@ defmodule MishkaInstaller.MixProject do
 
   defp deps do
     [
-      {:phoenix_pubsub, "~> 2.3"},
+      {:phoenix_pubsub, "~> 2.4"},
       {:req, "~> 0.7"},
       {:plug, "~> 1.20"},
 
@@ -55,18 +55,18 @@ defmodule MishkaInstaller.MixProject do
       # Telemetry instrumentation
       {:telemetry, "~> 1.4"},
       # Plugin dependency graph: cycle detection + start ordering
-      {:libgraph, "~> 0.16"},
+      {:libgraph, "~> 0.17"},
 
       # Dev and Test dependencies
-      {:ex_doc, "~> 0.40.3", only: :dev, runtime: false},
+      {:ex_doc, "~> 0.40.5", only: :dev, runtime: false},
 
       # Static analysis and security tooling
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
-      {:sobelow, "~> 0.16", only: [:dev, :test], runtime: false},
+      {:sobelow, "~> 0.19", only: [:dev, :test], runtime: false},
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
-      {:jump_credo_checks, "~> 0.6", only: [:dev, :test], runtime: false},
+      {:jump_credo_checks, "~> 0.7", only: [:dev, :test], runtime: false},
       {:ex_slop, "~> 0.4", only: [:dev, :test], runtime: false},
-      {:ex_dna, "~> 1.5", only: [:dev, :test], runtime: false},
+      {:ex_dna, "~> 1.6", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:stream_data, "~> 1.4", only: [:dev, :test]}
     ]
