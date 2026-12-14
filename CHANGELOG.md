@@ -10,7 +10,8 @@
 ### Changed:
 
 - `guarded_struct` is `~> 0.1.12`, so the plugin and event structs are built on its newest release
-- Every requirement and the lock are on the newest Hex releases: `phoenix_pubsub` `~> 2.4`, `libgraph` `~> 0.17`, `ex_doc` `~> 0.40.5`, `sobelow` `~> 0.19`, `jump_credo_checks` `~> 0.7` and `ex_dna` `~> 1.6`, with `plug` 1.20.6, `mint` 1.12.0, `yaml_elixir` 2.13.1 (a dev and test dependency; 2.13 closed EEF-CVE-2026-140436) and `spark` 2.7.12 in the lock. `mix hex.outdated --all` shows nothing behind and `mix hex.audit` is clean
+- The lock is on the newest Hex releases: `plug` 1.20.6, `mint` 1.12.0, `yaml_elixir` 2.13.1 (a dev and test dependency; 2.13 closed EEF-CVE-2026-140436) and `spark` 2.7.12. `mix hex.outdated --all` shows nothing behind and `mix hex.audit` is clean
+- Every requirement in `mix.exs` names the newest release on Hex as its floor (`phoenix_pubsub` 2.4.1, `req` 0.7.5, `plug` 1.20.6, `telemetry` 1.4.3, `libgraph` 0.17.1, `credo` 1.7.19, `sobelow` 0.19.0, `mix_audit` 2.1.5, `jump_credo_checks` 0.7.1, `ex_slop` 0.4.5, `ex_dna` 1.6.0, `dialyxir` 1.4.9, `stream_data` 1.4.0), not just its minor
 
 # Changelog for MishkaInstaller 0.1.18
 
