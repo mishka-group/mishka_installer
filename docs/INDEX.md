@@ -47,4 +47,5 @@ errors, processes, telemetry, testing and performance.
 
 - [adr/README.md](adr/README.md): the decisions; the template is [adr/adr-template.md](adr/adr-template.md).
 - [artifacts/README.md](artifacts/README.md): illustrated guides; none yet.
-- [handoffs/README.md](handoffs/README.md): how a handoff is written; none yet.
+- [handoffs/README.md](handoffs/README.md): how a handoff is written.
+- [handoffs/2026-12-25-ephemeral-on-another-node.md](handoffs/2026-12-25-ephemeral-on-another-node.md): an ephemeral plugin on a node without its module.

@@ -1,3 +1,15 @@
+# Changelog for MishkaInstaller 0.1.20
+
+### Fixed:
+
+- In a cluster, an event with a plugin registered with `ephemeral: true` still runs on a node that does not hold the plugin's module: that node leaves the plugin out of the chain and runs the others. Before, one such plugin made every `Hook.call/3` on that node answer `cannot_run:`, so an event that refuses on failure refused there until the node had made the module. A plugin that is not ephemeral still makes the event "cannot run" when its module is missing, and so does an ephemeral one that another plugin of the event depends on
+- `Event.register/3` of an ephemeral plugin whose record another node already wrote rebuilds the event, so the node that just made the module runs it at once
+- Two nodes that register one plugin at the same moment write one record. Each looked for the plugin before it wrote, so both wrote one, and the plugin ran twice for each call. The look and the write are one transaction now (`MishkaInstaller.Helper.Record.store_unique/3`). A table that already holds a plugin twice keeps one record at its next registration
+
+### Changed:
+
+- `plug` is `~> 1.21`: 1.21.0 keeps uploaded files from other local users (CVE-2026-155471). The rest of the lock is on the newest Hex releases
+
 # Changelog for MishkaInstaller 0.1.19
 
 ### Added:

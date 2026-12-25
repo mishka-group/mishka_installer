@@ -1,11 +1,14 @@
 defmodule MishkaInstaller.DistributedMnesiaTest do
   use ExUnit.Case, async: false
+  alias MishkaInstaller.Event.Event
   alias MishkaInstaller.Helper.MnesiaAssistant
   alias MishkaInstaller.Helper.MnesiaAssistant.{Query, Table, Transaction}
   alias MishkaInstaller.MnesiaRepo
-  alias MishkaInstallerTest.Support.ProcessHelpers
+  alias MishkaInstallerTest.Support.MishkaPlugin.RegisterOTPSender
+  alias MishkaInstallerTest.Support.{ProcessHelpers, Registrant}
 
   @moduletag :distributed
+  @event "two_nodes_evt"
 
   setup do
     ensure_distributed()
@@ -121,6 +124,66 @@ defmodule MishkaInstaller.DistributedMnesiaTest do
     assert MnesiaRepo.state().status == :synchronized
     assert :cluster_demo in :mnesia.system_info(:local_tables)
     assert :mnesia.dirty_read({:cluster_demo, 1}) == [{:cluster_demo, 1, "from_B"}]
+  end
+
+  test "two nodes that register one plugin at the same moment write one record", ctx do
+    a = node()
+    two_members(ctx, Event)
+    {:ok, _apps} = :erpc.call(ctx.b, Application, :ensure_all_started, [:mishka_installer])
+
+    holder = hold_table(Event)
+    initial = %{ephemeral: true}
+
+    for node <- [a, ctx.b],
+        do: Node.spawn_link(node, Registrant, :run, [self(), RegisterOTPSender, @event, initial])
+
+    for node <- [a, ctx.b], do: assert_receive({:about_to_write, ^node})
+    send(holder, :release)
+
+    ids =
+      for node <- [a, ctx.b] do
+        assert_receive {:registered, ^node, {:ok, %{id: id}}}
+        id
+      end
+
+    assert [%{id: kept}] = Event.get(:event, @event)
+    assert :erpc.call(ctx.b, Event, :get, [:event, @event]) |> Enum.map(& &1.id) == [kept]
+    assert ids == [kept, kept]
+  end
+
+  defp two_members(ctx, module) do
+    :mnesia.stop()
+    :application.set_env(:mnesia, :dir, String.to_charlist(ctx.tmp_a))
+    :mnesia.create_schema([node()])
+    MnesiaAssistant.start()
+    {:atomic, :ok} = Table.create_table(module, module.database_config())
+    :ok = Table.wait_for_tables([module], 5000)
+
+    :erpc.call(ctx.b, :application, :set_env, [:mnesia, :dir, String.to_charlist(ctx.tmp_b)])
+    :erpc.call(ctx.b, :mnesia, :start, [])
+    {:ok, [_a]} = :erpc.call(ctx.b, :mnesia, :change_config, [:extra_db_nodes, [node()]])
+    :erpc.call(ctx.b, :mnesia, :change_table_copy_type, [:schema, ctx.b, :disc_copies])
+    {:atomic, :ok} = :erpc.call(ctx.b, :mnesia, :add_table_copy, [module, ctx.b, :disc_copies])
+    :ok = :erpc.call(ctx.b, :mnesia, :wait_for_tables, [[module], 5000])
+  end
+
+  defp hold_table(module) do
+    test = self()
+
+    holder =
+      spawn_link(fn ->
+        Transaction.transaction(fn ->
+          :mnesia.write_lock_table(module)
+          send(test, :held)
+
+          receive do
+            :release -> :ok
+          end
+        end)
+      end)
+
+    assert_receive :held
+    holder
   end
 
   defp wait_connected(node, tries \\ 100)

@@ -48,7 +48,7 @@ defmodule MishkaInstaller.MixProject do
     [
       {:phoenix_pubsub, "~> 2.4"},
       {:req, "~> 0.7.5"},
-      {:plug, "~> 1.20"},
+      {:plug, "~> 1.21"},
 
       # Schema validation + sanitizing
       {:guarded_struct, "~> 0.1.12"},
