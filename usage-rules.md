@@ -54,7 +54,8 @@ Hook.call("after_success_login", %{user_id: 1})
 - **An event with no plugins answers its input.** So fire it always, and never ask first whether somebody listens.
 - **A plugin that raises, or answers wrongly, ends the chain, and the call answers its input**, as if nothing had run. The exception is
   logged. When the caller must know, it says what to answer: `raised:` for that case, and `cannot_run:` for an event with a plugin that is started
-  but whose module is not loaded, where none runs.
+  but whose module is not loaded, where none runs. A plugin registered with `ephemeral: true` is left out instead, on a node without its
+  module, unless another plugin of the event depends on it.
 - **An event that decides something must refuse on failure:**
 
   ```elixir

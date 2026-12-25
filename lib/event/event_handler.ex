@@ -10,6 +10,11 @@ defmodule MishkaInstaller.Event.EventHandler do
   rebuilds the affected event from the replicated table — keeping `Hook.call/3` consistent across
   the cluster.
 
+  A plugin registered with `ephemeral: true` is left out of the chain on a node that does not hold
+  its module, and joins it once the node makes the module and registers it. Any other plugin whose
+  module is missing, and an ephemeral one another plugin of the event depends on, makes the event
+  "cannot run" there.
+
   ## Telemetry
 
   - `[:mishka_installer, :event, :compile]` — emitted after an event module is (re)built.
@@ -256,6 +261,7 @@ defmodule MishkaInstaller.Event.EventHandler do
       |> Enum.filter(
         &(&1.status in [:started, :restarted] and Event.allowed_events?(&1.depends) == :ok)
       )
+      |> on_this_node(event)
       |> Event.dependency_order()
 
     inaccessible = for pl <- sorted_plugins, not plugin_callable?(pl.name), do: pl.name
@@ -281,6 +287,27 @@ defmodule MishkaInstaller.Event.EventHandler do
         telemetry(:compile, %{event: event, result: :error})
         false
     end
+  end
+
+  # An ephemeral plugin lives only on the nodes that made its module, so the chain of another node
+  # is built without it. One a plugin of the chain depends on stays, and the event cannot run.
+  defp on_this_node(plugins, event) do
+    needed = Enum.flat_map(plugins, & &1.depends)
+
+    {elsewhere, here} =
+      Enum.split_with(
+        plugins,
+        &(Event.ephemeral?(&1) and &1.name not in needed and not plugin_callable?(&1.name))
+      )
+
+    if elsewhere != [] do
+      Logger.debug(
+        "[mishka_installer.event] #{inspect(event)} runs without the ephemeral " <>
+          "#{inspect(Enum.map(elsewhere, & &1.name))} here: not on this node"
+      )
+    end
+
+    here
   end
 
   # Not compiled yet: build it.

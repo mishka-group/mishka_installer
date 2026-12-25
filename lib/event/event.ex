@@ -147,7 +147,8 @@ defmodule MishkaInstaller.Event.Event do
   ```
 
   `ephemeral: true` in `initial` marks a plugin whose module only lives in the node's memory (a
-  module defined at run time), so a later boot without it drops it quietly (`ephemeral?/1`).
+  module defined at run time), so a later boot without it drops it quietly, and another node of the
+  cluster runs the event without it until it makes and registers the module too (`ephemeral?/1`).
 
   > This function is only responsible for registering the plugin; it does not carry
   > out any activities related to execution. Please refer to function `start/2` in order to execute
@@ -198,6 +199,10 @@ defmodule MishkaInstaller.Event.Event do
   any gone plugin, but `MishkaInstaller.Event.EventHandler` says so in a debug line, not a
   warning, since nothing is wrong. A node that still holds the module may register it again.
 
+  A node of the cluster that does not hold the module runs the event without this plugin, where any
+  other missing plugin makes the event answer `cannot_run`. When another plugin of the event depends
+  on it, the event cannot run there either.
+
   ## Example:
 
   ```elixir
@@ -221,7 +226,9 @@ defmodule MishkaInstaller.Event.Event do
 
   # The plugin is already in the database: keep its runtime state, take the code-declared fields.
   # `priority` and `depends` both change the compiled chain, and a status change may release or hold
-  # whatever depends on this plugin, so a real change recompiles and cascades.
+  # whatever depends on this plugin, so a real change recompiles and cascades. An ephemeral plugin
+  # recompiles without one too: another node wrote the record, and this one may just have made the
+  # module its chain was built without.
   defp reconcile_registration(record, struct) do
     updated_to =
       %{priority: struct.priority, extra: struct.extra, depends: struct.depends}
@@ -229,6 +236,7 @@ defmodule MishkaInstaller.Event.Event do
 
     if Enum.all?(updated_to, fn {key, value} -> Map.get(record, key) == value end) do
       MishkaInstaller.broadcast("event", :register, record)
+      if ephemeral?(record), do: EventHandler.do_compile(record.event, :register)
       {:ok, record}
     else
       with {:ok, db_plg} <- write(:id, record.id, updated_to),

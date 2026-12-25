@@ -84,6 +84,18 @@ defmodule MishkaInstallerTest.Event.GonePluginTest do
     :ok = EventHandler.do_compile(@event, :start, false)
   end
 
+  # The record of a plugin another node of the cluster made and started.
+  defp from_another_node(name) do
+    {:ok, _} =
+      Event.write(%{
+        name: name,
+        event: @event,
+        extension: :mishka_installer,
+        status: :started,
+        extra: [%{ephemeral: true}]
+      })
+  end
+
   describe "gone?/1" do
     test "is true only when the extension is loaded and holds no such module" do
       assert Event.gone?(%{name: @removed, extension: :mishka_installer})
@@ -171,6 +183,77 @@ defmodule MishkaInstallerTest.Event.GonePluginTest do
 
       refute log =~ "no longer has this module"
       assert is_nil(Event.get(:name, @removed))
+    end
+  end
+
+  describe "an ephemeral plugin whose module is not on this node" do
+    setup do
+      on_exit(fn ->
+        :code.purge(@removed)
+        :code.delete(@removed)
+      end)
+
+      {:ok, _} = Event.register(Kept, @event, %{})
+      {:ok, _} = Event.start(:name, Kept, false)
+      :ok
+    end
+
+    test "is left out of the chain, and the others run" do
+      from_another_node(@removed)
+
+      log = capture_log(fn -> :ok = EventHandler.do_compile(@event, :start, false) end)
+
+      refute log =~ "cannot run"
+      assert Hook.call(@event, %{}, cannot_run: :refused) == %{ran: [Kept]}
+    end
+
+    test "runs once this node makes the module and registers it" do
+      from_another_node(@removed)
+      :ok = EventHandler.do_compile(@event, :start, false)
+      assert Hook.call(@event, %{}, cannot_run: :refused) == %{ran: [Kept]}
+
+      Module.create(
+        @removed,
+        quote do
+          def config(:app), do: :mishka_installer
+          def call(state), do: {:reply, Map.update!(state, :ran, &(&1 ++ [__MODULE__]))}
+        end,
+        Macro.Env.location(__ENV__)
+      )
+
+      MishkaInstaller.subscribe("event")
+      {:ok, %{status: :started}} = Event.register(@removed, @event, %{ephemeral: true})
+      assert_receive %{status: :purge_create, channel: "event", data: @event}
+
+      assert Hook.call(@event, %{}, cannot_run: :refused) == %{ran: [Kept, @removed]}
+    end
+
+    test "does not hide a missing plugin that is not ephemeral" do
+      from_another_node(@removed)
+      missing = Module.concat(@removed, "AndNotEphemeral")
+
+      {:ok, _} =
+        Event.write(%{
+          name: missing,
+          event: @event,
+          extension: :mishka_installer,
+          status: :started
+        })
+
+      log = capture_log(fn -> :ok = EventHandler.do_compile(@event, :start, false) end)
+
+      assert log =~ "#{inspect(@event)} cannot run: [#{inspect(missing)}] not loaded"
+      assert Hook.call(@event, %{}, cannot_run: :refused) == :refused
+    end
+
+    test "still stops the event when another of its plugins depends on it" do
+      from_another_node(@removed)
+      {:ok, _} = Event.register(Dependent, @event, %{depends: [@removed]})
+
+      capture_log(fn -> :ok = EventHandler.do_compile(@event, :start, false) end)
+      {:ok, _} = Event.start(:name, Dependent, false)
+
+      assert Hook.call(@event, %{}, cannot_run: :refused) == :refused
     end
   end
 

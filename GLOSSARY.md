@@ -13,6 +13,7 @@ One word for one thing.
 | Stopped | an operator switched the plugin off; only `enable` brings it back |
 | Held | a plugin whose dependency is not active; the library releases it by itself |
 | Cannot run | an event with a plugin that is started but not loaded: none of its plugins runs |
+| Ephemeral | a plugin whose module lives only in the memory of the nodes that made it; the others run its event without it |
 | Extension | in a plugin's record, the OTP app the plugin comes from |
 | Package | a pre-built `ebin` folder with its `.app` file, which the installer loads |
 | Replay | putting every installed package back on the code path and starting it at boot |
