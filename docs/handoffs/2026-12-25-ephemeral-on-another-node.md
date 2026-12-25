@@ -10,5 +10,6 @@
 - **Files for agents**: usage rules, glossary, changelog and index updated. Not needed: skill, shapes, guide, ADR, friction, todo.
 - **Guessed**: nothing.
 - **Next**: a release of 0.1.20, which Mishka Automation's taps in a cluster need. `mix.exs` still says 0.1.19.
-- **Questions for the owner**: `unregister_gone/1` on boot also drops an ephemeral plugin that lives on another node from the
-  shared table. The node that holds it has to register it again; should boot leave it, now that its absence stops nothing?
+- **Known**: `unregister_gone/1` on boot also drops an ephemeral plugin that lives on another node from the shared table. Every node
+  hears that as `:unregister`, and the one that holds the module has to register it again, as Mishka Automation's taps do.
+- **Questions for the owner**: none.
