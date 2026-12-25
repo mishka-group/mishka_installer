@@ -97,7 +97,8 @@ defmodule MishkaInstaller.MixProject do
 
   defp package() do
     [
-      files: ~w(lib .formatter.exs mix.exs LICENSE README* CHANGELOG.md),
+      files:
+        ~w(lib .formatter.exs mix.exs LICENSE README* CHANGELOG.md usage-rules.md usage-rules),
       licenses: ["Apache-2.0"],
       maintainers: ["Shahryar Tavakkoli"],
       links: %{
