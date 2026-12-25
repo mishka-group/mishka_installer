@@ -289,8 +289,6 @@ defmodule MishkaInstaller.Event.EventHandler do
     end
   end
 
-  # An ephemeral plugin lives only on the nodes that made its module, so the chain of another node
-  # is built without it. One a plugin of the chain depends on stays, and the event cannot run.
   defp on_this_node(plugins, event) do
     needed = Enum.flat_map(plugins, & &1.depends)
 

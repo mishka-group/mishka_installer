@@ -84,7 +84,6 @@ defmodule MishkaInstallerTest.Event.GonePluginTest do
     :ok = EventHandler.do_compile(@event, :start, false)
   end
 
-  # The record of a plugin another node of the cluster made and started.
   defp from_another_node(name) do
     {:ok, _} =
       Event.write(%{
@@ -254,6 +253,31 @@ defmodule MishkaInstallerTest.Event.GonePluginTest do
       {:ok, _} = Event.start(:name, Dependent, false)
 
       assert Hook.call(@event, %{}, cannot_run: :refused) == :refused
+    end
+  end
+
+  describe "a plugin the table holds twice" do
+    test "is one record after its next registration, and runs once for each call" do
+      for _twice <- 1..2 do
+        {:ok, _} =
+          Event.write(%{
+            name: Kept,
+            event: @event,
+            extension: :mishka_installer,
+            status: :started
+          })
+      end
+
+      :ok = EventHandler.do_compile(@event, :start, false)
+      assert Hook.call(@event, %{}) == %{ran: [Kept, Kept]}
+      %{id: id} = Event.get(:name, Kept)
+
+      MishkaInstaller.subscribe("event")
+      assert {:ok, %{id: ^id, status: :started}} = Event.register(Kept, @event, %{})
+      assert_receive %{status: :purge_create, channel: "event", data: @event}
+
+      assert [%{id: ^id}] = Event.get(:event, @event)
+      assert Hook.call(@event, %{}) == %{ran: [Kept]}
     end
   end
 

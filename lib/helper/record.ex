@@ -128,6 +128,53 @@ defmodule MishkaInstaller.Helper.Record do
   end
 
   @doc """
+  Writes `struct` when `module`'s table holds no row with its `field` (an indexed field such as
+  `:name`), and returns `{:ok, record, dropped}`: the row of that value now, and the rows taken out.
+
+  The look and the write are one durable transaction under the table's write lock, which every node
+  that holds the table takes part in, so of two that store one value at the same moment the second
+  gets the first's row. When the table already holds several rows of the value, the one a read by
+  `field` answers stays and the others are deleted.
+
+  ## Example:
+
+  ```elixir
+  {:ok, struct} = Event.builder(%{name: MyPlugin, event: "after_login", extension: :my_app})
+  {:ok, record, []} = store_unique(MishkaInstaller.Event.Event, :name, struct)
+  record.id == struct.id
+  ```
+  """
+  @spec store_unique(module(), atom(), struct()) ::
+          {:ok, struct(), [struct()]} | error_return()
+  def store_unique(module, field, struct) do
+    Transaction.durable_transaction(fn ->
+      :mnesia.write_lock_table(module)
+
+      module
+      |> Query.index_read(Map.get(struct, field), field)
+      |> MnesiaAssistant.tuple_to_map(module.keys(), module, [])
+      |> keep_one(module, struct)
+    end)
+    |> case do
+      {:atomic, {record, dropped}} ->
+        {:ok, record, dropped}
+
+      {:aborted, reason} ->
+        Transaction.transaction_error(reason, module, "storing", :global, :database)
+    end
+  end
+
+  defp keep_one([], module, struct) do
+    module |> to_tuple(struct) |> Query.write()
+    {struct, []}
+  end
+
+  defp keep_one([kept | dropped], module, _struct) do
+    Enum.each(dropped, &Query.delete(module, &1.id, :write))
+    {kept, dropped}
+  end
+
+  @doc """
   Removes every row of `module`'s table.
 
   Returns `{:ok, :atomic}`, or `{:error, reason, description}` when Mnesia refuses.
