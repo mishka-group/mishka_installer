@@ -1,0 +1,19 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Mishka Group contributors <https://github.com/mishka-group/mishka_installer/graphs/contributors>
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# Fast checks on the staged Elixir files before every commit. The full gate is `mix ci`.
+# Turned on once per clone with `git config core.hooksPath .githooks`.
+set -e
+cd "$(git rev-parse --show-toplevel)"
+
+# Third-party agent skills under .claude/ are kept as their authors wrote them, so they are not checked.
+STAGED=$(git diff --cached --name-only --diff-filter=ACM -- '*.ex' '*.exs' '*.heex' ':!.claude/')
+[ -z "$STAGED" ] && exit 0
+
+mix format --check-formatted $STAGED
+
+# Credo reads no .heex: given one it finds no file, after a minute and a half of looking.
+CODE=$(git diff --cached --name-only --diff-filter=ACM -- '*.ex' '*.exs' ':!.claude/')
+[ -z "$CODE" ] || MIX_ENV=test mix credo --strict $CODE
